@@ -307,7 +307,6 @@
 						<option value="rating-asc">Aufsteigend nach Bewertung</option>
 						<option value="salary-desc">Absteigend nach Gehalt</option>
 						<option value="salary-asc">Aufsteigend nach Gehalt</option>
-						<option value="distance-asc" id="distance-sort-option" style="display: none;">Aufsteigend nach Entfernung</option>
 						<option value="saturday-asc">Aufsteigend nach Samstagsarbeit</option>
 						<option value="saturday-desc">Absteigend nach Samstagsarbeit</option>
 					</select>
@@ -2826,6 +2825,7 @@
 			checkNoJobResults();
 
             updateJobResetButtonVisibility();
+            toggleJobDistanceSorting();
         }
 
 		document.addEventListener('mouseover', function(e) {
@@ -3864,16 +3864,25 @@
 		}
 
         function toggleDistanceSorting() {
-            const locationFilter = document.getElementById('location-filter').value;
-            const distanceOption = document.getElementById('distance-sort-option');
+            const locationFilter = document.getElementById('location-filter').value.trim();
+            const sortSelect = document.getElementById('sort-select');
+            const existing = document.getElementById('distance-sort-option');
 
-            if (locationFilter.trim()) {
-                distanceOption.style.display = 'block';
-            } else {
-                distanceOption.style.display = 'none';
-                const sortSelect = document.getElementById('sort-select');
-                if (sortSelect.value === 'distance-asc') {
+            if (locationFilter) {
+                if (!existing) {
+                    const option = document.createElement('option');
+                    option.value = 'distance-asc';
+                    option.id = 'distance-sort-option';
+                    option.textContent = 'Entfernung (nächste zuerst)';
+                    const saturdayOption = sortSelect.querySelector('option[value="saturday-asc"]');
+                    sortSelect.insertBefore(option, saturdayOption);
+                }
+            } else if (existing) {
+                const wasSelected = sortSelect.value === 'distance-asc';
+                existing.remove();
+                if (wasSelected) {
                     sortSelect.value = 'rating-desc';
+                    applySorting();
                 }
             }
         }
@@ -3931,10 +3940,17 @@
         }
 
 
+        let distanceSortTimeout;
+
         function applyFilters() {
             toggleDistanceSorting();
             updateResetButtonVisibility();
             filterReviews();
+
+            if (document.getElementById('sort-select').value === 'distance-asc') {
+                clearTimeout(distanceSortTimeout);
+                distanceSortTimeout = setTimeout(applySorting, 700);
+            }
         }
 
         function filterReviews() {
@@ -4827,8 +4843,44 @@
             closeModal('job-advanced-filters-modal');
         }
 
+        		let distanceSortRun = 0;
+
+		async function sortReviewsByDistance() {
+			const runId = ++distanceSortRun;
+			const container = document.getElementById('reviews-container');
+			const origin = document.getElementById('location-filter').value.trim();
+			if (!origin) return;
+
+			const originCoords = await getCoordinates(origin);
+			if (!originCoords || runId !== distanceSortRun) return;
+
+			const reviews = Array.from(container.querySelectorAll('.review-card'));
+			const withDistance = await Promise.all(reviews.map(async review => {
+				const addressElement = review.querySelector('.company-info p');
+				let distance = Infinity;
+				if (addressElement) {
+					const raw = addressElement.textContent;
+					const plzMatch = raw.match(/\b(\d{5})\b/);
+					const coords = await getCoordinates(plzMatch ? plzMatch[1] : raw.trim());
+					if (coords) {
+						distance = calculateDistance(originCoords.lat, originCoords.lng, coords.lat, coords.lng);
+					}
+				}
+				return { review, distance };
+			}));
+
+			if (runId !== distanceSortRun) return;
+
+			withDistance.sort((a, b) => a.distance - b.distance);
+			withDistance.forEach(item => container.appendChild(item.review));
+		}
+
 		function applySorting() {
 			const sortValue = document.getElementById('sort-select').value;
+			if (sortValue === 'distance-asc') {
+				sortReviewsByDistance();
+				return;
+			}
 			const container = document.getElementById('reviews-container');
 			const reviews = Array.from(container.querySelectorAll('.review-card'));
 
@@ -4912,8 +4964,44 @@
 			return satMatch ? parseInt(satMatch[1]) : 0;
 		}
 
+        		let jobDistanceSortRun = 0;
+
+		async function sortJobsByDistance() {
+			const runId = ++jobDistanceSortRun;
+			const container = document.getElementById('jobs-container');
+			const origin = document.getElementById('job-location-filter').value.trim();
+			if (!origin) return;
+
+			const originCoords = await getCoordinates(origin);
+			if (!originCoords || runId !== jobDistanceSortRun) return;
+
+			const jobs = Array.from(container.querySelectorAll('.job-card'));
+			const withDistance = await Promise.all(jobs.map(async job => {
+				const addressElement = job.querySelector('.job-info p');
+				let distance = Infinity;
+				if (addressElement) {
+					const raw = addressElement.textContent;
+					const plzMatch = raw.match(/\b(\d{5})\b/);
+					const coords = await getCoordinates(plzMatch ? plzMatch[1] : raw.trim());
+					if (coords) {
+						distance = calculateDistance(originCoords.lat, originCoords.lng, coords.lat, coords.lng);
+					}
+				}
+				return { job, distance };
+			}));
+
+			if (runId !== jobDistanceSortRun) return;
+
+			withDistance.sort((a, b) => a.distance - b.distance);
+			withDistance.forEach(item => container.appendChild(item.job));
+		}
+
 		function applyJobSorting() {
 			const sortValue = document.getElementById('job-sort-select').value;
+			if (sortValue === 'distance-asc') {
+				sortJobsByDistance();
+				return;
+			}
 			const container = document.getElementById('jobs-container');
 			const jobs = Array.from(container.querySelectorAll('.job-card'));
 
@@ -5355,9 +5443,41 @@
             });
         }
 
+                function toggleJobDistanceSorting() {
+            const locationFilter = document.getElementById('job-location-filter').value.trim();
+            const sortSelect = document.getElementById('job-sort-select');
+            const existing = document.getElementById('job-distance-sort-option');
+
+            if (locationFilter) {
+                if (!existing) {
+                    const option = document.createElement('option');
+                    option.value = 'distance-asc';
+                    option.id = 'job-distance-sort-option';
+                    option.textContent = 'Entfernung (nächste zuerst)';
+                    const saturdayOption = sortSelect.querySelector('option[value="saturday-asc"]');
+                    sortSelect.insertBefore(option, saturdayOption);
+                }
+            } else if (existing) {
+                const wasSelected = sortSelect.value === 'distance-asc';
+                existing.remove();
+                if (wasSelected) {
+                    sortSelect.value = 'date-desc';
+                    applyJobSorting();
+                }
+            }
+        }
+
+        let jobDistanceSortTimeout;
+
         function applyJobFilters() {
+            toggleJobDistanceSorting();
             updateJobResetButtonVisibility();
             filterJobs();
+
+            if (document.getElementById('job-sort-select').value === 'distance-asc') {
+                clearTimeout(jobDistanceSortTimeout);
+                jobDistanceSortTimeout = setTimeout(applyJobSorting, 700);
+            }
         }
 
         function filterJobs() {
