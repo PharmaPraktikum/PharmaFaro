@@ -2532,6 +2532,7 @@
 									${formattedAddress}
 								</div>
 								<small style="color: #666; font-size: 0.8rem;">Klicken zum Übernehmen</small>
+								<div style="margin-top: 0.35rem; font-size: 0.7rem; color: #999;">Adresssuche: Powered by <a href="https://www.geoapify.com/" target="_blank" rel="noopener" style="color: #999; text-decoration: underline;">Geoapify</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color: #999; text-decoration: underline;">OpenStreetMap</a>-Mitwirkende</div>
 							</div>
 						`;
 					} else {
@@ -2567,7 +2568,7 @@
 						const result = data[0];
 						const plz = result.address.postcode || '';
 						const city = result.address.city || result.address.town || result.address.village || '';
-						validationDiv.innerHTML = `<span style="color: var(--red);">✓ ${plz} ${city}</span>`;
+						validationDiv.innerHTML = `<span style="color: var(--red);">✓ ${plz} ${city}</span> <span style="font-size: 0.7rem; color: #999;">· Powered by <a href="https://www.geoapify.com/" target="_blank" rel="noopener" style="color: #999; text-decoration: underline;">Geoapify</a></span>`;
 					} else {
 						validationDiv.innerHTML = '<span style="color: #dc3545;">✗ Ort nicht gefunden.</span>';
 					}
@@ -4260,19 +4261,14 @@
 		const GEOCODE_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
 		const GEOCODE_MIN_GAP = 300;
 		let geocodeCache = {};
-		try {
-			geocodeCache = JSON.parse(localStorage.getItem(GEOCODE_STORAGE_KEY) || '{}') || {};
-		} catch (e) {
-			geocodeCache = {};
-		}
+		try { localStorage.removeItem(GEOCODE_STORAGE_KEY); } catch (e) {}
+
 		const geocodePending = {};
 		let geocodeQueue = Promise.resolve();
 		let geocodeLastRequest = 0;
 
 		function saveGeocodeCache() {
-			try {
-				localStorage.setItem(GEOCODE_STORAGE_KEY, JSON.stringify(geocodeCache));
-			} catch (e) {}
+			// Kein Speichern im Browser: Zwischenspeicherung erfolgt serverseitig.
 		}
 
 		const GEOCODE_CONCURRENCY = 5;
@@ -8179,8 +8175,6 @@
 				});
 			}
 
-			renderAwardedYearTabs();
-
 			const numericSelector = 'input[type="number"], #radius-plz, #job-radius-plz, .working-hours-start, .working-hours-end';
 			function applyNumericKeyboards(root) {
 				(root || document).querySelectorAll(numericSelector).forEach(el => {
@@ -8193,6 +8187,8 @@
 					if (node.nodeType === 1) applyNumericKeyboards(node);
 				}));
 			}).observe(document.body, { childList: true, subtree: true });
+
+			renderAwardedYearTabs();
 
 			populateInternshipYearDropdown();
 

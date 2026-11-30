@@ -60,6 +60,15 @@
     }
 
     .salary-under-tariff { background: #fdecea; color: #9b2c2c; border: 1px solid rgba(155,44,44,0.2); }
+
+    @media (hover: none) and (pointer: coarse) {
+        input,
+        select,
+        textarea {
+            font-size: 16px !important;
+        }
+    }
+
     </style>
 </head>
 
@@ -2327,15 +2336,22 @@
                         if (addressValidationController) addressValidationController.abort();
                         addressValidationController = new AbortController();
                         const url = `${window.SUPABASE_URL}/functions/v1/geocode?q=${encodeURIComponent(searchQuery)}&countrycodes=de,at,ch&limit=8`;
-                        const response = await fetch(url, {
-                            headers: {
-                                'Authorization': `Bearer ${window.SUPABASE_ANON_KEY}`,
-                                'apikey': window.SUPABASE_ANON_KEY
-                            },
-                            signal: addressValidationController.signal
-                        });
-                        if (!response.ok) {
-                            validationDiv.innerHTML = '<span style="color: #dc3545;">✗ Suche fehlgeschlagen.</span>';
+                        let response = null;
+                        for (let attempt = 0; attempt < 3; attempt++) {
+                            response = await fetch(url, {
+                                headers: {
+                                    'Authorization': `Bearer ${window.SUPABASE_ANON_KEY}`,
+                                    'apikey': window.SUPABASE_ANON_KEY
+                                },
+                                signal: addressValidationController.signal
+                            });
+                            if (response.ok) break;
+                            console.warn('Geocode-Antwort:', response.status, searchQuery);
+                            if (response.status !== 429 && response.status < 500) break;
+                            await new Promise(r => setTimeout(r, 1200 * (attempt + 1)));
+                        }
+                        if (!response || !response.ok) {
+                            validationDiv.innerHTML = '<span style="color: #dc3545;">✗ Suche fehlgeschlagen (Status ' + (response ? response.status : '?') + ').</span>';
                             return;
                         }
                         data = await response.json();
@@ -2461,6 +2477,7 @@
 									${formattedAddress}
 								</div>
 								<small style="color: #666; font-size: 0.8rem;">Klicken zum Übernehmen</small>
+								<div style="margin-top: 0.35rem; font-size: 0.7rem; color: #999;">Adresssuche: Powered by <a href="https://www.geoapify.com/" target="_blank" rel="noopener" style="color: #999; text-decoration: underline;">Geoapify</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color: #999; text-decoration: underline;">OpenStreetMap</a>-Mitwirkende</div>
 							</div>
 						`;
 					} else {
@@ -2472,7 +2489,7 @@
                     console.error('Adressvalidierung Fehler:', error);
                     validationDiv.innerHTML = '<span style="color: #dc3545;">✗ Prüfung fehlgeschlagen.</span>';
                 }
-			}, 350);
+			}, 500);
 		}
 
 		let jobLocationTimeout;
@@ -2496,7 +2513,7 @@
 						const result = data[0];
 						const plz = result.address.postcode || '';
 						const city = result.address.city || result.address.town || result.address.village || '';
-						validationDiv.innerHTML = `<span style="color: var(--red);">✓ ${plz} ${city}</span>`;
+						validationDiv.innerHTML = `<span style="color: var(--red);">✓ ${plz} ${city}</span> <span style="font-size: 0.7rem; color: #999;">· Powered by <a href="https://www.geoapify.com/" target="_blank" rel="noopener" style="color: #999; text-decoration: underline;">Geoapify</a></span>`;
 					} else {
 						validationDiv.innerHTML = '<span style="color: #dc3545;">✗ Ort nicht gefunden.</span>';
 					}
@@ -3872,6 +3889,9 @@
         function filterReviews() {
             const reviews = document.querySelectorAll('.review-card');
             const location = document.getElementById('location-filter').value.toLowerCase();
+            const radiusActive = activeAdvancedFilters.some(f => f.startsWith('Im Umkreis von'));
+            const radiusRunId = window.radiusRunId = (window.radiusRunId || 0) + 1;
+            window.radiusPromises = [];
             let reviewsToSort = [];
 
             reviews.forEach(review => {
@@ -3973,7 +3993,7 @@
 					}
 				}
 
-				if (location) {
+				if (location && !radiusActive) {
 					const addressElement = review.querySelector('.company-info p');
 					if (addressElement) {
 						const addressText = addressElement.textContent.toLowerCase();
@@ -4016,21 +4036,20 @@
                     }
                 }
 
-				if (activeAdvancedFilters.some(f => f.startsWith('Im Umkreis von'))) {
+				if (radiusActive) {
 					const radiusFilter = activeAdvancedFilters.find(f => f.startsWith('Im Umkreis von'));
 					const radiusKm = parseInt(radiusFilter.match(/\d+/)[0]);
-					const plz = document.getElementById('location-filter').value;
+					const plz = document.getElementById('location-filter').value.trim();
 
-					if (plz && plz.length === 5) {
+					if (showReview && plz && plz.length === 5) {
 						const addressElement = review.querySelector('.company-info p');
 						if (addressElement) {
-							showReview = true;
 							const rawAddress = addressElement.textContent;
 							const plzMatch = rawAddress.match(/\b(\d{5})\b/);
 							const reviewLocation = plzMatch ? plzMatch[1] : rawAddress.trim();
-							if (!window.radiusPromises) window.radiusPromises = [];
 							window.radiusPromises.push(
 								isWithinRadius(plz, reviewLocation, radiusKm).then(isWithin => {
+									if (radiusRunId !== window.radiusRunId) return;
 									if (!isWithin) {
 										review.style.display = 'none';
 									}
@@ -4130,6 +4149,7 @@
 
 			if (window.radiusPromises && window.radiusPromises.length > 0) {
 				Promise.all(window.radiusPromises).then(() => {
+					if (radiusRunId !== window.radiusRunId) return;
 					window.radiusPromises = [];
 					checkNoResults();
 				});
@@ -4186,44 +4206,89 @@
 			}
 		}
 
+		const GEOCODE_STORAGE_KEY = 'pf_geocode_cache_v1';
+		const GEOCODE_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
+		const GEOCODE_MIN_GAP = 300;
 		let geocodeCache = {};
+		try { localStorage.removeItem(GEOCODE_STORAGE_KEY); } catch (e) {}
+
+		const geocodePending = {};
+		let geocodeQueue = Promise.resolve();
+		let geocodeLastRequest = 0;
+
+		function saveGeocodeCache() {
+			// Kein Speichern im Browser: Zwischenspeicherung erfolgt serverseitig.
+		}
+
+		const GEOCODE_CONCURRENCY = 5;
+		let geocodeActive = 0;
+		const geocodeWaiting = [];
+
+		function geocodeThrottled(task) {
+			return new Promise((resolve, reject) => {
+				const run = () => {
+					geocodeActive++;
+					Promise.resolve().then(task).then(resolve, reject).finally(() => {
+						geocodeActive--;
+						const next = geocodeWaiting.shift();
+						if (next) next();
+					});
+				};
+				if (geocodeActive < GEOCODE_CONCURRENCY) run();
+				else geocodeWaiting.push(run);
+			});
+		}
+
+		async function fetchGeocode(query, countrycodes, limit, retries = 2) {
+			const url = `${window.SUPABASE_URL}/functions/v1/geocode?q=${encodeURIComponent(query)}&countrycodes=${countrycodes}&limit=${limit}`;
+			for (let attempt = 0; attempt <= retries; attempt++) {
+				try {
+					const response = await fetch(url, {
+						headers: {
+							'Authorization': `Bearer ${window.SUPABASE_ANON_KEY}`,
+							'apikey': window.SUPABASE_ANON_KEY
+						}
+					});
+					if (response.ok) return await response.json();
+					console.warn('Geocode-Antwort', response.status, 'für', query);
+					if (response.status !== 429 && response.status < 500) return null;
+				} catch (error) {
+					console.warn('Geocode-Netzwerkfehler:', error);
+				}
+				await new Promise(r => setTimeout(r, 1500 * (attempt + 1)));
+			}
+			return null;
+		}
 
 		async function getCoordinates(location) {
-			const cacheKey = location.toLowerCase().trim();
-			if (geocodeCache[cacheKey]) {
-				const cached = geocodeCache[cacheKey];
-				const age = Date.now() - cached.timestamp;
-				if (age < 86400000) {
-					return cached.coords;
-				}
+			const query = String(location || '').trim();
+			const cacheKey = query.toLowerCase();
+			if (!cacheKey) return null;
+
+			const cached = geocodeCache[cacheKey];
+			if (cached && cached.coords && (Date.now() - cached.timestamp) < GEOCODE_MAX_AGE) {
+				return cached.coords;
 			}
-            if (geocodeCache[location]) {
-                return geocodeCache[location];
-            }
+			if (geocodePending[cacheKey]) return geocodePending[cacheKey];
 
-            try {
-                const response = await fetch(`${window.SUPABASE_URL}/functions/v1/geocode?q=${encodeURIComponent(location)}&countrycodes=de&limit=1`, {
-                    headers: { 'Authorization': `Bearer ${window.SUPABASE_ANON_KEY}`, 'apikey': window.SUPABASE_ANON_KEY }
-                });
-                const data = await response.json();
-
-				if (data && data.length > 0) {
+			geocodePending[cacheKey] = geocodeThrottled(async () => {
+				const data = await fetchGeocode(query, 'de', 1);
+				if (Array.isArray(data) && data.length > 0) {
 					const coords = {
 						lat: parseFloat(data[0].lat),
 						lng: parseFloat(data[0].lon)
 					};
-					geocodeCache[cacheKey] = {
-						coords: coords,
-						timestamp: Date.now()
-					};
+					geocodeCache[cacheKey] = { coords: coords, timestamp: Date.now() };
+					saveGeocodeCache();
 					return coords;
 				}
-            } catch (error) {
-                console.error('Geocoding Fehler:', error);
-            }
+				return null;
+			}).finally(() => {
+				delete geocodePending[cacheKey];
+			});
 
-            return null;
-        }
+			return geocodePending[cacheKey];
+		}
 
         function calculateDistance(lat1, lng1, lat2, lng2) {
             const R = 6371;
@@ -4238,9 +4303,10 @@
 
         async function isWithinRadius(searchLocation, reviewLocation, radiusKm = 100) {
             const searchCoords = await getCoordinates(searchLocation);
-            const reviewCoords = await getCoordinates(reviewLocation);
+            if (!searchCoords) return true;
 
-            if (!searchCoords || !reviewCoords) {
+            const reviewCoords = await getCoordinates(reviewLocation);
+            if (!reviewCoords) {
                 return reviewLocation.toLowerCase().includes(searchLocation.toLowerCase());
             }
 
@@ -5220,6 +5286,9 @@
 
         function filterJobs() {
             const jobs = document.querySelectorAll('.job-card');
+            const jobRadiusActive = activeJobAdvancedFilters.some(f => f.startsWith('Im Umkreis von'));
+            const jobRadiusRunId = window.jobRadiusRunId = (window.jobRadiusRunId || 0) + 1;
+            window.jobRadiusPromises = [];
 
             jobs.forEach(job => {
                 let showJob = true;
@@ -5230,7 +5299,7 @@
                 }
 
 				const location = document.getElementById('job-location-filter').value.toLowerCase();
-				if (location) {
+				if (location && !jobRadiusActive) {
 					const addressElement = job.querySelector('.job-info p');
 					if (addressElement) {
 						const addressText = addressElement.textContent.toLowerCase();
@@ -5456,21 +5525,20 @@
 					}
 				}
 
-				if (activeJobAdvancedFilters.some(f => f.startsWith('Im Umkreis von'))) {
+				if (jobRadiusActive) {
 					const radiusFilter = activeJobAdvancedFilters.find(f => f.startsWith('Im Umkreis von'));
 					const radiusKm = parseInt(radiusFilter.match(/\d+/)[0]);
 					const plz = document.getElementById('job-location-filter').value.trim();
 
-					if (plz && plz.length === 5) {
+					if (showJob && plz && plz.length === 5) {
 						const addressElement = job.querySelector('.job-info p');
 						if (addressElement) {
-							showJob = true;
 							const rawAddress = addressElement.textContent;
 							const plzMatch = rawAddress.match(/\b(\d{5})\b/);
 							const jobLocation = plzMatch ? plzMatch[1] : rawAddress.trim();
-							if (!window.jobRadiusPromises) window.jobRadiusPromises = [];
 							window.jobRadiusPromises.push(
 								isWithinRadius(plz, jobLocation, radiusKm).then(isWithin => {
+									if (jobRadiusRunId !== window.jobRadiusRunId) return;
 									if (!isWithin) {
 										job.style.display = 'none';
 									}
@@ -5503,6 +5571,7 @@
 
 			if (window.jobRadiusPromises && window.jobRadiusPromises.length > 0) {
 				Promise.all(window.jobRadiusPromises).then(() => {
+					if (jobRadiusRunId !== window.jobRadiusRunId) return;
 					window.jobRadiusPromises = [];
 					checkNoJobResults();
 				});
@@ -8022,6 +8091,19 @@
 					validateAddress(this.value, 'job-address-validation');
 				});
 			}
+
+			const numericSelector = 'input[type="number"], #radius-plz, #job-radius-plz, .working-hours-start, .working-hours-end';
+			function applyNumericKeyboards(root) {
+				(root || document).querySelectorAll(numericSelector).forEach(el => {
+					if (!el.hasAttribute('inputmode')) el.setAttribute('inputmode', 'numeric');
+				});
+			}
+			applyNumericKeyboards(document);
+			new MutationObserver(mutations => {
+				mutations.forEach(m => m.addedNodes.forEach(node => {
+					if (node.nodeType === 1) applyNumericKeyboards(node);
+				}));
+			}).observe(document.body, { childList: true, subtree: true });
 
 			renderAwardedYearTabs();
 
