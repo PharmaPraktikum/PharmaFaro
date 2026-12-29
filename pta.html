@@ -415,7 +415,7 @@
 											<button type="button" class="remove-time-row" onclick="removeWorkingTimeRow(0)">×</button>
 
 											<div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem;">
-												<input type="checkbox" class="saturday-checkbox" id="saturday-0" style="width: 18px; height: 18px; cursor: pointer;">
+												<input type="checkbox" class="saturday-checkbox" title="Ankreuzen, sofern sich die eingetragene Arbeitszeit auf einen Samstag bezieht." id="saturday-0" style="width: 18px; height: 18px; cursor: pointer;">
 												<label for="saturday-0" style="margin: 0; cursor: pointer; user-select: none;">Samstagsarbeit</label>
 											</div>
 
@@ -433,7 +433,7 @@
 
 							<!-- Spezialisierungen für Offizin -->
 							<div class="form-group" id="specializations-field" style="display: none;">
-								<label>Spezialisierungen</label>
+								<label style="display: block; margin-bottom: 0.5rem;">Spezialisierungen</label>
 								<div class="checkbox-group">
 									<label><input type="checkbox" value="sterilherstellung"> Sterilherstellung</label>
 									<label><input type="checkbox" value="zytostatikaherstellung"> Zytostatikaherstellung</label>
@@ -506,7 +506,7 @@
 							</div>
 
 							<div class="form-group" id="benefits-field">
-								<label>Benefits</label>
+								<label style="display: block; margin-bottom: 0.5rem;">Benefits</label>
 								<div class="checkbox-group">
 									<label><input type="checkbox" value="wohnung"> Wohnung</label>
 									<label><input type="checkbox" value="sonderzahlungen"> Sonderzahlungen</label>
@@ -1062,7 +1062,7 @@
 										<button type="button" class="remove-time-row" onclick="removeJobWorkingTimeRow(0)">×</button>
 
 										<div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem;">
-											<input type="checkbox" class="saturday-checkbox" id="job-saturday-0" style="width: 18px; height: 18px; cursor: pointer;">
+											<input type="checkbox" class="saturday-checkbox" title="Ankreuzen, sofern sich die eingetragene Arbeitszeit auf einen Samstag bezieht." id="job-saturday-0" style="width: 18px; height: 18px; cursor: pointer;">
 											<label for="job-saturday-0" style="margin: 0; cursor: pointer; user-select: none;">Samstagsarbeit</label>
 										</div>
 
@@ -1080,7 +1080,7 @@
 
 						<!-- Spezialisierungen für Offizin -->
 						<div class="form-group" id="job-specializations-field">
-							<label>Spezialisierungen</label>
+							<label style="display: block; margin-bottom: 0.5rem;">Spezialisierungen</label>
 							<div class="checkbox-group">
 								<label><input type="checkbox" value="sterilherstellung"> Sterilherstellung</label>
 								<label><input type="checkbox" value="zytostatikaherstellung"> Zytostatikaherstellung</label>
@@ -1150,7 +1150,7 @@
 						</div>
 
 						<div class="form-group" id="job-benefits-field">
-							<label>Benefits</label>
+							<label style="display: block; margin-bottom: 0.5rem;">Benefits</label>
 							<div class="checkbox-group">
 								<label><input type="checkbox" value="wohnung"> Wohnung</label>
 								<label><input type="checkbox" value="sonderzahlungen"> Sonderzahlungen</label>
@@ -1710,7 +1710,7 @@
 				<a onclick="showSection('search')">Bewertungen durchsuchen</a>
 				<a onclick="showSection('write')">Bewertung schreiben</a>
 				<a onclick="showSection('jobs')">Stellenangebote</a>
-				<a onclick="showSection('company-search')">Unternehmen</a>
+				<a onclick="showSection('company-search')">Unternehmen suchen</a>
 				<a onclick="window.location.href='./Testseite.html'">Pharmaziepraktika</a>
 			</nav>
 			<!-- Rechts: Rechtliches -->
@@ -5730,6 +5730,22 @@
 					showToast('Bitte geben Sie mindestens eine Arbeitszeit an.', 'warning');
 					return;
 				}
+                let hasNonSaturdayRow = false;
+                document.querySelectorAll('.working-time-row').forEach(row => {
+                    const cb = row.querySelector('.saturday-checkbox');
+                    if (!cb || !cb.checked) hasNonSaturdayRow = true;
+                });
+                if (!hasNonSaturdayRow) {
+                    showToast('Bei festen Arbeitszeiten muss mindestens eine Arbeitszeit an einem Werktag (Mo–Fr) liegen.', 'warning');
+                    return;
+                }
+                if (document.querySelectorAll('.working-time-row .saturday-checkbox:checked').length > 0) {
+                    const saturdayWork = parseInt(document.getElementById('saturday-work').value) || 0;
+                    if (saturdayWork === 0) {
+                        showToast('Bitte geben Sie an, wie oft im Monat samstags gearbeitet wird.', 'warning');
+                        return;
+                    }
+                }
 			}
 
 			if (submitBtn) {
@@ -5766,7 +5782,7 @@
 
 				showSuccessModal(
 					'Bewertung eingereicht!',
-                    `Vielen Dank! Sie erhalten in Kürze eine Bestätigungs-E-Mail an ${escapeHtml(formData.email)}.<br><br>Die Bewertung wird nach Prüfung durch den Seitenbetreiber freigeschaltet.`,
+                    `Vielen Dank! Du erhälst in Kürze eine Bestätigungs-E-Mail an ${escapeHtml(formData.email)}.<br><br>Die Bewertung wird nach Prüfung durch den Seitenbetreiber freigeschaltet.`,
 					true
 				);
 
@@ -5793,6 +5809,33 @@
 			if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Wird eingereicht...'; }
 
 			try {
+                const jobWorkingTimeType = document.getElementById('job-working-time-type')?.value || 'fixed';
+                if (jobWorkingTimeType === 'fixed') {
+                    const jobTimeRows = document.querySelectorAll('#job-form .working-time-row');
+                    const jobHasTimes = jobTimeRows.length > 0 &&
+                        document.querySelector('#job-form .working-hours-start')?.value.trim() &&
+                        document.querySelector('#job-form .working-hours-end')?.value.trim();
+                    if (!jobHasTimes) {
+                        showToast('Bitte geben Sie mindestens eine Arbeitszeit an.', 'warning');
+                        return;
+                    }
+                    let jobHasNonSaturday = false;
+                    jobTimeRows.forEach(row => {
+                        const cb = row.querySelector('.saturday-checkbox');
+                        if (!cb || !cb.checked) jobHasNonSaturday = true;
+                    });
+                    if (!jobHasNonSaturday) {
+                        showToast('Bei festen Arbeitszeiten muss mindestens eine Arbeitszeit an einem Werktag (Mo–Fr) liegen.', 'warning');
+                        return;
+                    }
+                    if (document.querySelectorAll('#job-form .saturday-checkbox:checked').length > 0) {
+                        const jobSaturdayWork = parseInt(document.getElementById('job-saturday-work')?.value) || 0;
+                        if (jobSaturdayWork === 0) {
+                            showToast('Bitte geben Sie an, wie oft im Monat samstags gearbeitet wird.', 'warning');
+                            return;
+                        }
+                    }
+                }
 				const contactEmail = document.getElementById('job-contact-email').value;
 				const jobFormData = collectJobFormData();
 				const jobId = await submitJobToDatabase(jobFormData);
@@ -6262,7 +6305,7 @@
 				<button type="button" class="remove-time-row" onclick="removeWorkingTimeRow(${entryIndex})">×</button>
 
 				<div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem;">
-					<input type="checkbox" class="saturday-checkbox" id="saturday-${entryIndex}" style="width: 18px; height: 18px; cursor: pointer;">
+					<input type="checkbox" class="saturday-checkbox" title="Ankreuzen, sofern die eingetragene Arbeitszeit auf einen Samstag bezieht." id="saturday-${entryIndex}" style="width: 18px; height: 18px; cursor: pointer;">
 					<label for="saturday-${entryIndex}" style="margin: 0; cursor: pointer; user-select: none;">Samstagsarbeit</label>
 				</div>
 
@@ -7286,7 +7329,7 @@
 				<button type="button" class="remove-time-row" onclick="removeJobWorkingTimeRow(${entryIndex})">×</button>
 
 				<div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem;">
-					<input type="checkbox" class="saturday-checkbox" id="job-saturday-${entryIndex}" style="width: 18px; height: 18px; cursor: pointer;">
+					<input type="checkbox" class="saturday-checkbox" title="Ankreuzen, sofern sich die eingetragene Arbeitszeit auf einen Samstag bezieht." id="job-saturday-${entryIndex}" style="width: 18px; height: 18px; cursor: pointer;">
 					<label for="job-saturday-${entryIndex}" style="margin: 0; cursor: pointer; user-select: none;">Samstagsarbeit</label>
 				</div>
 
