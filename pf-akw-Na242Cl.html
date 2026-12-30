@@ -1400,12 +1400,12 @@
 
 				const { data: reviewsDb, error: reErr } = await supabase
 					.from('reviews')
-					.select('id, company_name, address, state, status');
+                    .select('id, company_name, address, state, status, practice_type');
 				if (reErr) throw reErr;
 
 				const { data: jobsDb, error: jeErr } = await supabase
 					.from('jobs')
-					.select('id, company_name, address, state, status, created_at');
+                    .select('id, company_name, address, state, status, created_at, practice_type');
 				if (jeErr) throw jeErr;
 
 				allReviewsForCompanies = reviewsDb || [];

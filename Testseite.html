@@ -1188,7 +1188,7 @@
 								<label><input type="checkbox" value="sonstige" id="job-benefits-sonstige"> Sonstige</label>
 							</div>
 							<div class="form-group" id="job-benefits-sonstige-field" style="display: none; margin-top: 1rem;">
-								<textarea id="job-benefits-sonstige-input" placeholder="Bitte andere Benefits angeben" style="width:100%;padding:0.75rem;border:1.5px solid var(--border);border-radius:8px;box-sizing:border-box;min-height:80px;resize:vertical;font-family:'DM Sans',sans-serif;"></textarea>
+								<textarea id="job-benefits-sonstige-input" placeholder="Bitte andere Benefits angeben" style="width:100%;padding:0.75rem;border:1.5px solid var(--border);border-radius:8px;box-sizing:border-box;min-height:80px;resize:vertical;font-family:'DM Sans',sans-serif;" maxlength="500"></textarea>
 							</div>
 						</div>
 					</div>
@@ -1199,7 +1199,7 @@
 						<h3>Stellenbeschreibung</h3>
 						<div class="form-group">
 							<label>Beschreibung der Stelle *</label>
-							<textarea required id="job-description" placeholder="Beschreiben Sie die Stelle und was Sie anbieten..." rows="6"></textarea>
+							<textarea required id="job-description" placeholder="Beschreiben Sie die Stelle und was Sie anbieten..." rows="6" maxlength="2000"></textarea>
 						</div>
 					</div>
 
@@ -1220,7 +1220,7 @@
 
 						<div class="form-group">
 							<label>Hinweise zur Bewerbung</label>
-							<textarea id="application_notes" placeholder="Erforderliche Bewerbungsunterlagen, Telefonnummer oder weitere Kontaktinformationen..." rows="3"></textarea>
+							<textarea id="application_notes" placeholder="Erforderliche Bewerbungsunterlagen, Telefonnummer oder weitere Kontaktinformationen..." rows="3" maxlength="500"></textarea>
 						</div>
 					</div>
 
@@ -4048,17 +4048,13 @@
 					if (!hasSonstigeBenefits) showReview = false;
 				}
 
-				const companyNameInput = document.getElementById('company-name-filter').value.trim();
-				if (companyNameInput) {
-					const h3 = review.querySelector('.company-info h3');
-					if (!h3) { showReview = false; }
-					else {
-						const reviewCompanyName = h3.textContent.toLowerCase();
-						const searchTerms = companyNameInput.toLowerCase().trim().split(/\s+/);
-						const allTermsMatch = searchTerms.every(term => reviewCompanyName.includes(term));
-						if (!allTermsMatch) showReview = false;
-					}
-				}
+                const companyNameInput = document.getElementById('company-name-filter').value.trim();
+                if (companyNameInput) {
+                    const reviewCompanyName = (review.getAttribute('data-company-name') || '').toLowerCase();
+                    const searchTerms = companyNameInput.toLowerCase().trim().split(/\s+/);
+                    const allTermsMatch = searchTerms.every(term => reviewCompanyName.includes(term));
+                    if (!allTermsMatch) showReview = false;
+                }
 
 				if (location && !radiusActive) {
 					const addressElement = review.querySelector('.company-info p');
@@ -4139,21 +4135,24 @@
 
 				const salaryCategories = ['Bezahlung über Tarif', 'Angemessenes Gehalt', 'Tarifliches Mindestgehalt', 'Untertarifliche Bezahlung'];
 				const activeSalaryFilters = activeAdvancedFilters.filter(f => salaryCategories.includes(f));
-				if (activeSalaryFilters.length > 0) {
-					const salaryBadge = review.querySelector('.salary-badge');
-					if (salaryBadge) {
-						const salary = parseInt(salaryBadge.textContent.replace(/\D/g, ''));
-						const tariff = window.tariffSalary || 1040;
-						const matchesSome = activeSalaryFilters.some(f => {
-							if (f === 'Bezahlung über Tarif') return salary > tariff * 1.2;
-							if (f === 'Angemessenes Gehalt') return salary > tariff * 1.05 && salary <= tariff * 1.2;
-							if (f === 'Tarifliches Mindestgehalt') return salary >= tariff * 0.95 && salary <= tariff * 1.05;
-							if (f === 'Untertarifliche Bezahlung') return salary < tariff * 0.95;
-							return false;
-						});
-						if (!matchesSome) showReview = false;
-					}
-				}
+                if (activeSalaryFilters.length > 0) {
+                    const salaryBadge = review.querySelector('.salary-badge');
+                    if (salaryBadge) {
+                        const badgeLabelMap = {
+                            'salary-above-tariff': 'Bezahlung über Tarif',
+                            'salary-adequate': 'Angemessenes Gehalt',
+                            'salary-tariff': 'Tarifliches Mindestgehalt',
+                            'salary-under-tariff': 'Untertarifliche Bezahlung'
+                        };
+                        let matchedSalaryFilter = false;
+                        for (const [cls, label] of Object.entries(badgeLabelMap)) {
+                            if (salaryBadge.classList.contains(cls) && activeSalaryFilters.includes(label)) {
+                                matchedSalaryFilter = true;
+                            }
+                        }
+                        if (!matchedSalaryFilter) showReview = false;
+                    }
+                }
 
 				if (activeAdvancedFilters.includes('Ausgezeichnet vom BPhD')) {
 					const reviewCompanyName = (review.getAttribute('data-company-name') || '').toLowerCase().trim();
@@ -5691,21 +5690,24 @@
 
 				const salaryCategories = ['Bezahlung über Tarif', 'Angemessenes Gehalt', 'Tarifliches Mindestgehalt', 'Untertarifliche Bezahlung'];
 				const activeSalaryFilters = activeJobAdvancedFilters.filter(f => salaryCategories.includes(f));
-				if (activeSalaryFilters.length > 0) {
-					const salaryElement = job.querySelector('.salary-badge');
-					if (salaryElement) {
-						const salary = parseInt(salaryElement.textContent.replace(/\D/g, ''));
-						const tariff = window.tariffSalary || 1040;
-						const matchesSome = activeSalaryFilters.some(f => {
-							if (f === 'Bezahlung über Tarif') return salary > tariff * 1.2;
-							if (f === 'Angemessenes Gehalt') return salary > tariff * 1.05 && salary <= tariff * 1.2;
-							if (f === 'Tarifliches Mindestgehalt') return salary >= tariff * 0.95 && salary <= tariff * 1.05;
-							if (f === 'Untertarifliche Bezahlung') return salary < tariff * 0.95;
-							return false;
-						});
-						if (!matchesSome) showJob = false;
-					}
-				}
+                if (activeSalaryFilters.length > 0) {
+                    const salaryElement = job.querySelector('.salary-badge');
+                    if (salaryElement) {
+                        const badgeLabelMap = {
+                            'salary-above-tariff': 'Bezahlung über Tarif',
+                            'salary-adequate': 'Angemessenes Gehalt',
+                            'salary-tariff': 'Tarifliches Mindestgehalt',
+                            'salary-under-tariff': 'Untertarifliche Bezahlung'
+                        };
+                        let matchedSalaryFilter = false;
+                        for (const [cls, label] of Object.entries(badgeLabelMap)) {
+                            if (salaryElement.classList.contains(cls) && activeSalaryFilters.includes(label)) {
+                                matchedSalaryFilter = true;
+                            }
+                        }
+                        if (!matchedSalaryFilter) showJob = false;
+                    }
+                }
 
 				if (activeJobAdvancedFilters.includes('Feste Arbeitszeiten')) {
 					const jobText = job.textContent.toLowerCase();
@@ -5937,7 +5939,8 @@
 						true
 					);
 
-					closeModal('job-modal');
+                    closeModal('job-modal');
+                    setTimeout(() => { showSection('jobs'); }, 2000);
 					this.reset();
 					document.getElementById('job-benefits-sonstige-field').style.display = 'none';
 					document.getElementById('job-spec-sonstige-field').style.display = 'none';
