@@ -53,6 +53,12 @@
 
     .salary-under-tariff { background: #fdecea; color: var(--red); border: 1px solid rgba(var(--red-rgb),0.2); }
 
+    /* Hover: Card-Kinder nicht einzeln animieren, Card hebt sich als Einheit */
+    .review-card > *, .review-card * *, .job-card > *, .job-card * * {
+        transition: none !important;
+        animation: none !important;
+    }
+
     @media (hover: none) and (pointer: coarse) {
         input,
         select,
